@@ -1,0 +1,12 @@
+Local Wispr includes Ollama v0.40.19 in downloadable release builds.
+
+Source: https://github.com/ollama/ollama/tree/v0.40.19
+Runtime: https://github.com/ollama/ollama/releases/download/v0.40.19/ollama-darwin.tgz
+Runtime SHA-256: c335802128e9ac33fc0599fa9da661c3d44fbe0dc0176bb6a2f4134386205942
+
+Ollama is distributed under the MIT License. See Ollama-LICENSE.txt.
+The runtime's bundled dependency licenses and notices are preserved in
+Contents/Resources/Ollama beside the runtime files.
+
+Qwen model weights are downloaded separately at the user's request.
+Their licenses are provided by their publishers through the Ollama registry.

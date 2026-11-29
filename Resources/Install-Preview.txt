@@ -1,0 +1,26 @@
+LOCAL WISPR — MAC PREVIEW
+
+1. Drag Local Wispr.app into Applications.
+2. Open it and choose Download beside Qwen 2.5 or Qwen 3.5.
+3. Allow Microphone and Speech Recognition. For Fn in other apps and automatic
+   paste, grant the Input Monitoring / Accessibility permissions in Settings.
+4. Hold Fn to dictate and release to finish, or toggle Control + Option + Space.
+
+The local engine is included. An existing Ollama installation and its local
+Qwen models are detected automatically. If only Qwen 2.5 is installed, it is
+selected. When both families are installed, either can be chosen in Settings.
+
+PREVIEW DISTRIBUTION
+This preview is locally signed and is not Apple-notarized. macOS may block the
+first launch until you manually approve it under Privacy & Security. Apple:
+https://support.apple.com/guide/mac-help/mh40616/mac
+
+This app does not turn off Gatekeeper or change any system security settings.
+An Apple Developer ID and notarization are needed for a normal verified release.
+
+Requires macOS 14 or later. Includes Apple silicon and Intel executables.
+On-device Apple Speech must be available for the selected language. Speech
+assets may need an initial download in System Settings > Keyboard > Dictation.
+Recordings currently finish automatically at 55 seconds.
+
+Repository: https://github.com/amornj/local-wispr/tree/localwispr2

@@ -29,6 +29,7 @@ final class MockProtocol: URLProtocol {
         try shortcutChecks()
         try transcriptChecks()
         try dictionaryChecks()
+        try modelSelectionChecks()
         try await listenerChecks()
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockProtocol.self]
@@ -100,9 +101,10 @@ final class MockProtocol: URLProtocol {
         }
         let protected = try await client.clean("um the patient has CAD and HCM.", style: .clean, model: "qwen3.5:0.8b", vocabulary: vocabulary)
         try check(protected == "The patient has coronary artery disease and hypertrophic cardiomyopathy.", "Sentence cleanup restores only the literal dictionary replacements")
+        try await downloadChecks(client: client)
         MockProtocol.handler = { _ in (404, Data("{\"error\":\"model missing\"}".utf8)) }
         do {
-            _ = try await client.clean(original, style: .clean, model: "missing")
+            _ = try await client.clean(original, style: .clean, model: "qwen2.5:missing")
             throw TestFailure(description: "API failure was ignored")
         } catch let error as LocalWisprError { try check(error.localizedDescription == "model missing", "API errors are surfaced for original-text fallback") }
         MockProtocol.handler = { _ in (200, Data("{\"message\":{\"content\":\"{\\\"text\\\":\\\"Hello\\\"}\"},\"done_reason\":\"length\"}".utf8)) }
@@ -134,6 +136,48 @@ final class MockProtocol: URLProtocol {
         try check(DictationDictionary("CAD: old\ncad = coronary artery disease").exactExpansion("CAD") == "coronary artery disease", "Last duplicate alias wins case-insensitively")
         let updated = DictationDictionary.adding("CAD: coronary artery disease", to: "Alex, OpenAI\nCAD: old\nHCM: hypertrophic cardiomyopathy")
         try check(updated.contains("Alex, OpenAI") && !updated.contains("CAD: old") && DictationDictionary(updated).exactExpansion("CAD") == "coronary artery disease", "Configuring a rule preserves other dictionary entries")
+    }
+
+    static func modelSelectionChecks() throws {
+        let q25 = OllamaModel(name: "qwen2.5:0.5b", size: 397_000_000)
+        let q35 = OllamaModel(name: "qwen3.5:0.8b", size: 1_200_000_000)
+        let only25 = QwenModelSelection.available([q25])
+        try check(QwenModelSelection.selected(current: "qwen3.5:0.8b", available: only25) == q25.name, "Only Qwen 2.5 installed: automatically select Qwen 2.5")
+        let both = QwenModelSelection.available([q25, q35])
+        try check(both.map(\.name) == [q35.name, q25.name], "Both installed Qwen families remain available to choose")
+        try check(QwenModelSelection.selected(current: "", available: both) == q35.name, "Fresh setup prefers installed Qwen 3.5")
+        try check(QwenModelSelection.selected(current: q25.name, available: both) == q25.name, "Adding Qwen 3.5 preserves an existing Qwen 2.5 selection")
+        try check(QwenModelSelection.selected(current: q35.name, available: []) == "", "No installed model produces no phantom selection")
+        let remote = OllamaModel(name: "qwen3.5:0.8b", size: 10, remoteHost: "https://example.invalid")
+        let cloud = OllamaModel(name: "qwen3.5:397b-cloud", size: 10)
+        let embedding = OllamaModel(name: "qwen2.5:embedding", size: 10, capabilities: ["embedding"])
+        let other = OllamaModel(name: "llama3:latest", size: 10)
+        try check(QwenModelSelection.available([remote, cloud, embedding, other, q25]).map(\.name) == [q25.name], "Cloud, remote, embedding, and non-Qwen entries are excluded")
+        let progress = try JSONDecoder().decode(ModelPullProgress.self, from: Data("{\"status\":\"pulling layer\",\"total\":100,\"completed\":25}".utf8))
+        try check(progress.fraction == 0.25, "Download progress decodes from Ollama streaming events")
+        let failure = try JSONDecoder().decode(ModelPullProgress.self, from: Data("{\"error\":\"disk full\"}".utf8))
+        try check(failure.error == "disk full" && failure.fraction == nil, "Download failures decode without a misleading completion state")
+    }
+
+    @MainActor static func downloadChecks(client: OllamaClient) async throws {
+        MockProtocol.handler = { request in
+            try check(request.url?.path == "/api/pull", "Downloads use the local Ollama pull API")
+            let lines = "{\"status\":\"pulling manifest\"}\n{\"status\":\"pulling weights\",\"total\":100,\"completed\":50}\n{\"status\":\"success\"}\n"
+            return (200, Data(lines.utf8))
+        }
+        var updates: [ModelPullProgress] = []
+        try await client.pull(.qwen25) { updates.append($0) }
+        try check(updates.count == 3 && updates.last?.status == "success" && updates.last?.fraction == 1, "Streaming downloads report progress and finish only on success")
+        MockProtocol.handler = { _ in (200, Data("{\"error\":\"disk full\"}\n".utf8)) }
+        do {
+            try await client.pull(.qwen35) { _ in }
+            throw TestFailure(description: "A failed download was treated as complete")
+        } catch let error as LocalWisprError { try check(error.localizedDescription == "disk full", "Download errors reach the setup UI") }
+        MockProtocol.handler = { _ in (200, Data("{\"status\":\"pulling weights\",\"total\":100,\"completed\":50}\n".utf8)) }
+        do {
+            try await client.pull(.qwen25) { _ in }
+            throw TestFailure(description: "A truncated download was treated as complete")
+        } catch is LocalWisprError { print("PASS Interrupted downloads require retry instead of falsely showing Installed") }
     }
 
     static func shortcutChecks() throws {

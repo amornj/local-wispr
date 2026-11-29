@@ -39,7 +39,10 @@ struct ContentView: View {
         .tint(Palette.accent)
         .preferredColorScheme(.dark)
         .onAppear { state.refreshPermissions() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in state.refreshPermissions() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state.refreshPermissions()
+            Task { await state.refreshModels() }
+        }
         .onChange(of: preferences.locale) { state.refreshPermissions() }
     }
 
@@ -72,7 +75,7 @@ struct ContentView: View {
                     Circle().fill(state.ollamaConnected ? Palette.accent : .orange).frame(width: 5, height: 5)
                     Text(state.ollamaConnected ? "LOCAL ENGINE ONLINE" : "LOCAL ENGINE OFFLINE").font(.system(size: 9, weight: .medium)).tracking(0.8)
                 }.foregroundStyle(Palette.secondary)
-                Text(preferences.model).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
+                Text(preferences.model.isEmpty ? "Choose a Qwen model" : preferences.model).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.7))
                 Text("Your words stay with you.").font(.system(size: 11)).foregroundStyle(Palette.secondary)
             }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Palette.background.opacity(0.7), in: RoundedRectangle(cornerRadius: 11))
             HStack(spacing: 6) {
@@ -110,6 +113,7 @@ struct ContentView: View {
             if !state.shortcutAvailable {
                 message("⌃⌥Space is used by another app. Free that shortcut, then restart Local Wispr. The record button still works.", icon: "keyboard", color: .orange)
             }
+            if state.models.isEmpty || state.downloadingModel != nil || !state.ollamaConnected { modelSetupCard }
             captureCard
             HStack(spacing: 12) {
                 stat(value: "\(state.history.count)", label: "dictations", icon: "waveform")
@@ -286,10 +290,11 @@ struct ContentView: View {
                         Text(state.ollamaStatus).font(.system(size: 11)).foregroundStyle(Palette.secondary)
                     }
                     Spacer()
-                    Picker("Model", selection: $preferences.model) {
-                        if !state.models.contains(where: { $0.name == preferences.model }) { Text(preferences.model).tag(preferences.model) }
-                        ForEach(state.models) { model in Text("\(model.name) · \(model.sizeLabel)").tag(model.name) }
-                    }.labelsHidden().frame(width: 230)
+                    if !state.models.isEmpty {
+                        Picker("Model", selection: $preferences.model) {
+                            ForEach(state.models) { model in Text("\(model.name) · \(model.sizeLabel)").tag(model.name) }
+                        }.labelsHidden().frame(width: 230)
+                    }
                     Button { Task { await state.refreshModels() } } label: { Image(systemName: "arrow.clockwise") }.disabled(state.refreshing).help("Refresh installed models")
                 }
                 Divider().overlay(Palette.line).padding(.vertical, 8)
@@ -304,9 +309,10 @@ struct ContentView: View {
                         ForEach(Self.languages, id: \.0) { id, name in Text(name).tag(id) }
                     }.labelsHidden().frame(width: 200)
                 }
-                Text("Apple recognizes speech on this Mac. Qwen edits the text through Ollama at 127.0.0.1:11434. Recordings finish at 55 seconds; audio is never saved.")
+                Text("Apple recognizes speech on this Mac. Qwen edits the text locally. Recordings finish at 55 seconds; audio is never saved.")
                     .font(.system(size: 10)).foregroundStyle(Palette.secondary).lineSpacing(3).padding(.top, 12)
             }
+            modelSetupCard
             settingsGroup("YOUR DICTIONARY", icon: "character.book.closed") {
                 Text("Exact replacements: one per line, using abbreviation: replacement. Names and spelling hints can still be separated with commas.").font(.system(size: 11)).foregroundStyle(Palette.secondary)
                 Text("CAD: coronary artery disease\nHCM: hypertrophic cardiomyopathy").font(.system(size: 11, design: .monospaced)).foregroundStyle(Palette.accent)
@@ -377,9 +383,56 @@ struct ContentView: View {
                 permissionRow("Accessibility", detail: "Automatic paste into other apps", allowed: state.accessibilityAllowed) { TextInsertion.requestAccessibility() }
                 Button("Refresh permissions") { state.refreshPermissions() }.font(.system(size: 11)).buttonStyle(.plain).foregroundStyle(Palette.accent).padding(.top, 6)
             }
-            Text("LOCAL WISPR  1.2  ·  Built for Apple silicon  ·  No accounts. No cloud API.")
+            Text("LOCAL WISPR  1.3 PREVIEW  ·  Universal Mac  ·  No accounts. No cloud API.")
                 .font(.system(size: 9)).tracking(0.6).foregroundStyle(Palette.secondary).frame(maxWidth: .infinity).padding(.vertical, 10)
         }.disabled(state.phase.isActive)
+    }
+
+    private var modelSetupCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Label("YOUR LOCAL QWEN MODELS", systemImage: "cpu").font(.system(size: 9, weight: .medium)).tracking(1.2).foregroundStyle(Palette.secondary)
+                Spacer()
+                if state.startingEngine { ProgressView().controlSize(.small) }
+            }
+            Text(state.models.isEmpty ? "Download a model. Then you’re ready." : "Add another model whenever you like.")
+                .font(.system(size: 17, weight: .medium, design: .rounded))
+            Text("Already installed Qwen 2.5 or 3.5? Local Wispr finds it automatically. If both are installed, choose either in Settings.")
+                .font(.system(size: 11)).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(DownloadableQwen.allCases) { model in
+                HStack(spacing: 12) {
+                    Image(systemName: "sparkles").foregroundStyle(Palette.accent).frame(width: 22)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.title).font(.system(size: 13, weight: .medium))
+                        Text(model.detail).font(.system(size: 10)).foregroundStyle(Palette.secondary)
+                    }
+                    Spacer()
+                    if state.models.contains(where: { $0.name == model.rawValue }) {
+                        Label("Installed", systemImage: "checkmark.circle.fill").font(.system(size: 10)).foregroundStyle(Palette.accent)
+                    } else {
+                        Button(state.downloadingModel == model ? "Downloading…" : "Download") { state.download(model) }
+                            .controlSize(.small).disabled(state.downloadingModel != nil || state.startingEngine)
+                    }
+                }.padding(12).background(Palette.background.opacity(0.6), in: RoundedRectangle(cornerRadius: 9))
+            }
+            if state.downloadingModel != nil {
+                if let fraction = state.downloadFraction { ProgressView(value: fraction).tint(Palette.accent) }
+                else { ProgressView().controlSize(.small) }
+                HStack {
+                    Text(state.downloadStatus).font(.system(size: 10)).foregroundStyle(Palette.secondary)
+                    Spacer()
+                    Button("Cancel download", action: state.cancelDownload).font(.system(size: 10)).buttonStyle(.plain).foregroundStyle(Palette.accent)
+                }
+            } else if !state.downloadStatus.isEmpty {
+                Text(state.downloadStatus).font(.system(size: 10)).foregroundStyle(Palette.secondary)
+            }
+            if !state.ollamaConnected && !state.startingEngine {
+                Text(state.ollamaStatus).font(.system(size: 10)).foregroundStyle(.orange)
+                Button("Start local engine") { Task { await state.startEngine() } }.controlSize(.small)
+            }
+            Text("The engine is included. Models download once; your speech and dictations stay on this Mac.")
+                .font(.system(size: 10)).foregroundStyle(Palette.secondary)
+        }.padding(20).cardStyle()
     }
 
     private func settingsGroup<Content: View>(_ title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {

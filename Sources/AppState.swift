@@ -9,6 +9,7 @@ enum AppPage: String, CaseIterable { case capture = "Capture", history = "Histor
     let preferences: Preferences
     let speech = SpeechService()
     let ollama = OllamaClient()
+    private let runtime = LocalRuntime()
     @Published var page = AppPage.capture
     @Published var phase = CapturePhase.ready { didSet { onPhaseChange?() } }
     @Published var transcript = ""
@@ -23,6 +24,10 @@ enum AppPage: String, CaseIterable { case capture = "Capture", history = "Histor
     @Published var ollamaStatus = "Checking Ollama…"
     @Published var ollamaConnected = false
     @Published var refreshing = false
+    @Published var startingEngine = false
+    @Published var downloadingModel: DownloadableQwen?
+    @Published var downloadStatus = ""
+    @Published var downloadFraction: Double?
     @Published var microphoneAllowed = false
     @Published var speechAllowed = false
     @Published var accessibilityAllowed = false
@@ -47,6 +52,8 @@ enum AppPage: String, CaseIterable { case capture = "Capture", history = "Histor
     private var sessionAutoPaste = true
     private var preferenceObserver: AnyCancellable?
     private var holdState = HoldToDictateState()
+    private var modelTimer: Timer?
+    private var downloadTask: Task<Void, Never>?
 
     init(preferences: Preferences) {
         self.preferences = preferences
@@ -79,13 +86,58 @@ enum AppPage: String, CaseIterable { case capture = "Capture", history = "Histor
         do {
             models = try await ollama.models()
             ollamaConnected = true
-            ollamaStatus = models.isEmpty ? "No local models installed" : "Ollama connected"
-            if !models.contains(where: { $0.name == preferences.model }), let first = models.first { preferences.model = first.name }
+            ollamaStatus = models.isEmpty ? "Download a Qwen model to get started" : "Local Qwen ready"
+            let selected = QwenModelSelection.selected(current: preferences.model, available: models)
+            if preferences.model != selected { preferences.model = selected }
         } catch {
             ollamaConnected = false
-            ollamaStatus = "Open Ollama to enable cleanup"
+            ollamaStatus = "Local engine is not running"
         }
     }
+
+    func startEngine() async {
+        guard !startingEngine else { return }
+        startingEngine = true
+        ollamaStatus = "Starting local engine…"
+        defer { startingEngine = false }
+        do { try await runtime.ensureRunning(client: ollama); await refreshModels() }
+        catch { ollamaConnected = false; ollamaStatus = error.localizedDescription }
+        if modelTimer == nil {
+            modelTimer = Timer.scheduledTimer(withTimeInterval: 8, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, !self.phase.isActive else { return }
+                    await self.refreshModels()
+                }
+            }
+        }
+    }
+
+    func download(_ model: DownloadableQwen) {
+        guard downloadingModel == nil else { return }
+        downloadingModel = model
+        downloadStatus = "Preparing download…"
+        downloadFraction = nil
+        downloadTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.downloadingModel = nil; self.downloadTask = nil }
+            do {
+                try await self.runtime.ensureRunning(client: self.ollama)
+                try await self.ollama.pull(model) { [weak self] update in
+                    self?.downloadStatus = update.status == "success" ? "Download complete" : update.status ?? "Downloading…"
+                    self?.downloadFraction = update.fraction
+                }
+                await self.refreshModels()
+                self.notice = "\(model.title) is ready. Choose it in Settings."
+            } catch {
+                if Task.isCancelled { self.downloadStatus = "Download paused. Retry to resume." }
+                else { self.downloadStatus = error.localizedDescription }
+                await self.refreshModels()
+            }
+        }
+    }
+
+    func cancelDownload() { downloadTask?.cancel() }
+    func shutdown() { modelTimer?.invalidate(); modelTimer = nil; downloadTask?.cancel(); runtime.stop() }
 
     func toggle() {
         switch phase {

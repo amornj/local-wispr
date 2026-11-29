@@ -44,7 +44,7 @@ import SwiftUI
         showWindow()
         if CommandLine.arguments.contains("--request-accessibility") { TextInsertion.requestAccessibility() }
         if CommandLine.arguments.contains("--request-input-monitoring") { TextInsertion.requestInputMonitoring() }
-        Task { await state.refreshModels(); state.refreshPermissions() }
+        Task { await state.startEngine(); state.refreshPermissions() }
         if CommandLine.arguments.contains("--shortcut-status-file") {
             writeShortcutStatus()
             diagnosticTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -175,19 +175,46 @@ import SwiftUI
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { showWindow(); return true }
-    func applicationWillTerminate(_ notification: Notification) { state.cancel() }
+    func applicationWillTerminate(_ notification: Notification) { state.cancel(); state.shutdown() }
     @objc private func showWindow() { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); state.refreshPermissions() }
     @objc private func showSettings() { state.page = .settings; showWindow() }
     @objc private func toggleRecording() { state.toggle() }
     @objc private func cancelRecording() { state.cancel() }
     @objc private func copyLast() { state.copyOutput() }
     @objc private func quit() { NSApp.terminate(nil) }
-    @objc private func about() { NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Local Wispr", .applicationVersion: "1.2", .credits: NSAttributedString(string: "Private dictation with on-device Apple speech and local Qwen models.\nBuilt for your Mac.")]) }
+    @objc private func about() { NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "Local Wispr", .applicationVersion: "1.3 Preview", .credits: NSAttributedString(string: "Private dictation with on-device Apple speech and local Qwen models.\nIncludes the Ollama local engine.\nBuilt for your Mac.")]) }
 }
 
-MainActor.assumeIsolated {
-    let app = NSApplication.shared
-    let delegate = AppDelegate()
-    app.delegate = delegate
-    withExtendedLifetime(delegate) { app.run() }
+if CommandLine.arguments.contains("--runtime-self-test") {
+    Task { @MainActor in
+        let arguments = CommandLine.arguments
+        let portIndex = arguments.firstIndex(of: "--port")
+        let port = portIndex.flatMap { arguments.indices.contains($0 + 1) ? UInt16(arguments[$0 + 1]) : nil } ?? 11634
+        let client = OllamaClient(port: port)
+        let runtime = LocalRuntime()
+        do {
+            guard let resources = Bundle.main.resourceURL,
+                  FileManager.default.isExecutableFile(atPath: resources.appendingPathComponent("Ollama/ollama").path) else {
+                throw LocalWisprError.message("Bundled runtime is missing.")
+            }
+            try await runtime.ensureRunning(client: client)
+            let models = try await client.models()
+            let data = try JSONSerialization.data(withJSONObject: ["runtime": "bundled", "owned_runtime": runtime.ownsServer, "models": models.map(\.name), "port": Int(port)], options: .sortedKeys)
+            print(String(decoding: data, as: UTF8.self))
+            runtime.stop()
+            exit(0)
+        } catch {
+            runtime.stop()
+            fputs("Runtime self-test failed: \(error.localizedDescription)\n", stderr)
+            exit(1)
+        }
+    }
+    dispatchMain()
+} else {
+    MainActor.assumeIsolated {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
 }
