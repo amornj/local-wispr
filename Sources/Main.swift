@@ -106,13 +106,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct LocalWisprMain {
     @MainActor
     static func main() async {
+        let arguments = CommandLine.arguments
+        let modelIndex = arguments.firstIndex(of: "--qwen-model")
+        if let modelIndex, modelIndex + 1 >= arguments.count {
+            fputs("Usage: --qwen-model local-model-tag\n", stderr)
+            exit(1)
+        }
+        let client = OllamaClient(model: modelIndex.map { arguments[$0 + 1] } ?? OllamaClient.recommendedModel)
+        if arguments.contains("--preload-qwen") {
+            do {
+                let started = Date()
+                try await client.preload()
+                let result: [String: Any] = ["ok": true, "model": client.model, "keepAlive": OllamaClient.keepAlive,
+                                          "preloadSeconds": Date().timeIntervalSince(started)]
+                let data = try JSONSerialization.data(withJSONObject: result, options: [.sortedKeys])
+                print(String(decoding: data, as: UTF8.self))
+                exit(0)
+            } catch {
+                fputs("Preload failed: \(error.localizedDescription)\n", stderr)
+                exit(1)
+            }
+        }
         if let index = CommandLine.arguments.firstIndex(of: "--format-text") {
             do {
                 guard index + 1 < CommandLine.arguments.count else {
                     throw WisprError.message("Usage: LocalWispr --format-text 'start list cucumbers next item carrots end list'")
                 }
                 let draft = DictationFormatting.parse(CommandLine.arguments[index + 1])
-                let cleaned = try await OllamaClient().clean(draft)
+                let cleaned = try await client.clean(draft)
                 let data = try JSONSerialization.data(withJSONObject: ["ok": true, "cleaned": cleaned], options: [.prettyPrinted])
                 print(String(decoding: data, as: UTF8.self))
                 exit(0)
@@ -138,7 +159,6 @@ struct LocalWisprMain {
                 let draft = DictationFormatting.prepare(recognition, samples: samples, enabled: formatting)
                 let recognized = Date()
                 fputs("Speech recognized in \(String(format: "%.1f", recognized.timeIntervalSince(started)))s; cleaning \(transcript.count) characters locally.\n", stderr)
-                let client = OllamaClient()
                 try await client.checkModel()
                 let cleaned = try await client.clean(draft)
                 let result: [String: Any] = ["ok": true, "transcript": transcript, "cleaned": cleaned,

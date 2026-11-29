@@ -176,7 +176,7 @@ struct ContentView: View {
             }
             HStack(spacing: 7) {
                 Image(systemName: "cpu").font(.system(size: 11))
-                Text("Whisper base  →  Qwen 3.5 · 2B").font(.system(size: 11))
+                Text("Whisper base  →  \(model.qwenDisplayName)").font(.system(size: 11))
                 Spacer()
                 if !model.cleanedText.isEmpty {
                     Text("\(model.wordCount) words").font(.system(size: 11))
@@ -222,9 +222,13 @@ struct SettingsView: View {
                     Text("Vietnamese").tag("vi")
                 }.disabled(model.phase != .idle)
                 Picker("Cleanup model", selection: $model.qwenModel) {
-                    Text("Qwen 3.5 2B · Q4 (lighter)").tag(OllamaClient.recommendedModel)
+                    Text("Qwen 3.5 0.8B · Default").tag(OllamaClient.recommendedModel)
+                    Text("Qwen 2.5 0.5B · Smallest").tag(OllamaClient.compactModel)
+                    Text("Qwen 3.5 2B · Q4 (lighter)").tag(OllamaClient.balancedModel)
                     Text("Qwen 3.5 2B · Q8 (original)").tag(OllamaClient.originalModel)
                 }.disabled(model.phase != .idle)
+                Text("The 0.5B model uses less memory but can drop words, especially in Thai. Review its output; 0.8B is recommended. Qwen warms up on activation and stays loaded for 30 minutes after use.")
+                    .font(.system(size: 12)).foregroundStyle(Theme.muted)
                 Toggle("Insert cleaned text into the active text field", isOn: $model.autoInsert).toggleStyle(.checkbox)
                     .disabled(model.phase != .idle)
                 Toggle("Copy cleaned text to clipboard automatically", isOn: $model.autoCopy).toggleStyle(.checkbox)
@@ -276,8 +280,8 @@ struct SettingsView: View {
             Divider()
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Qwen 3.5 · 2B").font(.system(size: 13, weight: .medium))
-                    Text(model.qwenReady ? "Connected locally · 127.0.0.1:11434" : (model.qwenIssue ?? "Checking Ollama…"))
+                    Text(model.qwenDisplayName).font(.system(size: 13, weight: .medium))
+                    Text(model.qwenWarming ? "Warming up locally…" : model.qwenReady ? "Connected locally · 127.0.0.1:11434" : (model.qwenIssue ?? "Checking Ollama…"))
                         .font(.system(size: 11)).foregroundStyle(Theme.muted)
                 }
                 Spacer()

@@ -13,6 +13,7 @@ final class AppModel: ObservableObject {
     @Published var error: String?
     @Published var speechReady = false
     @Published var qwenReady = false
+    @Published private(set) var qwenWarming = false
     @Published var qwenIssue: String?
     @Published var fnReady = false
     @Published var microphoneReady = false
@@ -66,6 +67,7 @@ final class AppModel: ObservableObject {
     var busy: Bool { phase == .transcribing || phase == .polishing }
     var ready: Bool { speechReady && qwenReady }
     var wordCount: Int { cleanedText.split(whereSeparator: { $0.isWhitespace }).count }
+    var qwenDisplayName: String { ollama.displayName }
     var menuBarState: MenuBarState {
         switch phase {
         case .recording: return .listening
@@ -83,6 +85,7 @@ final class AppModel: ObservableObject {
         case .polishing: return "Cleaning up with Qwen…"
         case .idle:
             if !speechReady { return "Loading speech model…" }
+            if qwenWarming { return "Warming up local Qwen…" }
             if !qwenReady { return "Waiting for local Qwen" }
             if !enabled { return "Ready to activate" }
             return fnReady ? "Ready when you are" : "Microphone ready · enable Fn in Settings"
@@ -130,10 +133,18 @@ final class AppModel: ObservableObject {
         let selectedModel = qwenModel
         defer {
             healthCheckRunning = false
+            qwenWarming = false
+            onStateChange?()
             if selectedModel != qwenModel { Task { await checkOllama() } }
         }
         do {
-            try await OllamaClient(model: selectedModel).checkModel()
+            let client = OllamaClient(model: selectedModel)
+            try await client.checkModel()
+            guard selectedModel == qwenModel else { return }
+            if enabled {
+                qwenReady = false; qwenWarming = true; qwenIssue = nil; onStateChange?()
+                try await client.preload()
+            }
             guard selectedModel == qwenModel else { return }
             qwenReady = true; qwenIssue = nil
         }
@@ -173,11 +184,13 @@ final class AppModel: ObservableObject {
             return
         }
         enabled = true
+        qwenReady = false
         fnReady = hotkey.start(requestPermission: true)
         if autoInsert { accessibilityReady = textInsertion.requestPermission() }
         error = nil
         if !fnReady || (autoInsert && !accessibilityReady) { showingSettings = true }
         onStateChange?()
+        await checkOllama()
     }
 
     func toggleRecording() {
@@ -195,7 +208,10 @@ final class AppModel: ObservableObject {
         guard typingTestCountdown != 0 else { return }
         cancelTypingTest()
         clearInsertionIndicator()
-        guard ready else { error = qwenIssue ?? "The speech model is still loading. Try again in a moment."; return }
+        guard ready else {
+            error = qwenWarming ? "Qwen is warming up. Try again in a moment." : (qwenIssue ?? "The speech model is still loading. Try again in a moment.")
+            return
+        }
         guard microphoneReady else { error = "Microphone access is needed. Open Settings to allow it."; return }
         do {
             let shouldInsert = fromFn && autoInsert && NSWorkspace.shared.frontmostApplication?.processIdentifier != ProcessInfo.processInfo.processIdentifier

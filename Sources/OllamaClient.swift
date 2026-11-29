@@ -1,9 +1,19 @@
 import Foundation
 
 struct OllamaClient {
-    static let recommendedModel = "qwen3.5:2b-q4_K_M"
+    static let recommendedModel = "qwen3.5:0.8b"
+    static let compactModel = "qwen2.5:0.5b"
+    static let balancedModel = "qwen3.5:2b-q4_K_M"
     static let originalModel = "qwen3.5:2b"
+    static let keepAlive = "30m"
     let model: String
+    var displayName: String {
+        switch model {
+        case Self.recommendedModel: return "Qwen 3.5 · 0.8B"
+        case Self.compactModel: return "Qwen 2.5 · 0.5B"
+        default: return "Qwen 3.5 · 2B"
+        }
+    }
     init(model: String = OllamaClient.recommendedModel) { self.model = model }
     // Deliberately fixed to loopback, with no cloud fallback or configurable remote host.
     static let baseURL = URL(string: "http://127.0.0.1:11434")!
@@ -16,6 +26,7 @@ struct OllamaClient {
         let message: Message?
         let error: String?
         let done_reason: String?
+        let done: Bool?
     }
     private static let editingRules = """
     Correct punctuation, capitalization, spelling, and obvious grammar. Remove filler sounds and accidental repeated words.
@@ -25,7 +36,7 @@ struct OllamaClient {
     """
 
     func checkModel() async throws {
-        guard [Self.recommendedModel, Self.originalModel].contains(model) else {
+        guard [Self.recommendedModel, Self.compactModel, Self.balancedModel, Self.originalModel].contains(model) else {
             throw WisprError.message("Choose one of the local Qwen models in Settings.")
         }
         var request = URLRequest(url: Self.baseURL.appendingPathComponent("api/tags"))
@@ -35,6 +46,23 @@ struct OllamaClient {
         let list = try JSONDecoder().decode(ModelList.self, from: data)
         guard list.models.contains(where: { $0.name == model && ($0.remote_host ?? "").isEmpty }) else {
             throw WisprError.message("The local model is missing. Run: ollama pull \(model)")
+        }
+    }
+
+    func preload() async throws {
+        try await checkModel()
+        var request = URLRequest(url: Self.baseURL.appendingPathComponent("api/chat"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": model, "messages": [], "stream": false, "think": false,
+            "keep_alive": Self.keepAlive, "options": ["num_ctx": 2048, "num_thread": 6]
+        ])
+        request.timeoutInterval = 180
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let decoded = try? JSONDecoder().decode(ChatResponse.self, from: data)
+        guard (response as? HTTPURLResponse)?.statusCode == 200, decoded?.done == true else {
+            throw WisprError.message(decoded?.error ?? "Qwen could not warm up. Make sure Ollama is running, then check again.")
         }
     }
 
@@ -84,7 +112,7 @@ struct OllamaClient {
     private func request(prompt: String, input: String, format: [String: Any]? = nil) async throws -> String {
         try await checkModel()
         var body: [String: Any] = [
-            "model": model, "stream": false, "think": false, "keep_alive": "5m",
+            "model": model, "stream": false, "think": false, "keep_alive": Self.keepAlive,
             "messages": [["role": "system", "content": prompt], ["role": "user", "content": input]],
             "options": ["temperature": 0, "presence_penalty": 0, "num_ctx": 2048,
                         "num_predict": max(128, min(1536, input.utf8.count / 2 + 128)), "num_thread": 6]

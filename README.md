@@ -1,8 +1,12 @@
 # Local Wispr
 
-A native macOS dictation app for this Intel iMac. Activate the app, click a text field in another app, hold **Fn**, speak, and release. Local Wispr inserts **only the cleaned text** from local Qwen 3.5 2B at your cursor. It defaults to `qwen3.5:2b-q4_K_M` to reduce memory use on this 8 GB Mac. The existing `qwen3.5:2b` Q8 model is also selectable in Settings.
+A native macOS dictation app for this Intel iMac. Activate the app, click a text field in another app, hold **Fn**, speak, and release. Local Wispr inserts **only the cleaned text** from local Qwen at your cursor. The default cleanup model is **Qwen 3.5 0.8B** (`qwen3.5:0.8b`).
 
 Speech recognition uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.8.2) with the multilingual Whisper base model. Text correction uses [Ollama’s local chat API](https://docs.ollama.com/api/chat). There is no paid service, account, API key, or cloud fallback.
+
+Settings also offers **Qwen 2.5 0.5B · Smallest** (`qwen2.5:0.5b`) for lower memory use and potentially faster cleanup. Install it with `ollama pull qwen2.5:0.5b`. The smaller model can drop words: in a Thai fixture it omitted “tomorrow” while preserving the items and quantities. Review its output carefully; 0.8B remains recommended. Both 2B choices, `qwen3.5:2b-q4_K_M` and `qwen3.5:2b`, remain available. Existing saved selections are preserved; the default applies when no selection has been saved. Model labels in the app follow your selection.
+
+Activating Wispr preloads the selected Qwen model locally. The app shows “Warming up local Qwen…” until loading completes, then enables recording. Changing the model while Wispr is active warms the new selection too. Preloading and cleanup keep the model loaded for **30 minutes after use**, reducing loading delays between recordings. After longer inactivity or if Ollama evicts it under memory pressure, another load can still be necessary. There is no periodic request that keeps it loaded forever.
 
 ## Use
 
@@ -42,7 +46,7 @@ List insertion requires a field that accepts direct Accessibility text replaceme
 ## Privacy and behavior
 
 - Whisper runs inside the app. Audio and the raw transcript stay in memory and are discarded after processing; a failed cleanup keeps its raw transcript in memory so you can retry.
-- The app sends text only to `127.0.0.1:11434`. It accepts only the two local Qwen tags listed above and rejects Ollama model entries marked as remote.
+- The app sends text only to `127.0.0.1:11434`. It accepts only the four local Qwen tags listed above and rejects Ollama model entries marked as remote.
 - Only the latest cleaned text is displayed. It stays in memory until cleared or the app quits. There is no transcript history.
 - Copying is manual by default. Automatic copying is optional in Settings. Clipboard contents are managed by macOS and any clipboard utilities you use.
 - Automatic insertion first tries Accessibility replacement of the selection, then verified replacement of the field value for both sentences and lists. The latter preserves all text outside the selection and restores the cursor after the inserted text. If both methods leave the field unchanged, single-line text can use individual Unicode typing events. Insertion does not use the clipboard or a paste shortcut; the separate automatic-copy preference still applies if enabled.
@@ -56,7 +60,7 @@ List insertion requires a field that accepts direct Accessibility text replaceme
 Requires macOS 14+, Apple Command Line Tools, Python 3, and Ollama. This build enables the CPU and Apple Accelerate backends, including on Intel Macs.
 
 ```sh
-ollama pull qwen3.5:2b-q4_K_M
+ollama pull qwen3.5:0.8b
 ./scripts/build.sh --install
 open "$HOME/Applications/Local Wispr.app"
 ```
@@ -79,6 +83,8 @@ xcrun swiftc -swift-version 5 -parse-as-library Sources/DictationFormatting.swif
 ```
 
 The app executable also accepts `--self-test /absolute/path/to/audio.wav` for diagnostics. Add `--experimental-formatting` to exercise word timing and acoustic formatting. `--format-text 'start list cucumbers next item carrots end list'` checks spoken commands and local Qwen without recording. These diagnostic commands print fixture transcripts to standard output; the graphical app shows only cleaned text.
+
+Use `--preload-qwen` to check model warming without recording. Diagnostics default to Qwen 3.5 0.8B; add `--qwen-model qwen2.5:0.5b` to test the smallest option or specify either supported 2B tag. `python3 Tests/cleanup.py` checks the default, compares the 0.5B, 0.8B, and 2B Q4 models on English, Thai, and a Markdown list, and verifies the 30-minute loaded state. It reports the known 0.5B Thai omission as a warning. It requires these three models installed and a built app.
 
 ## Implementation
 
