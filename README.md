@@ -1,95 +1,112 @@
 # Local Wispr
 
-A native macOS dictation app for this Intel iMac. Activate the app, click a text field in another app, hold **Fn**, speak, and release. Local Wispr inserts **only the cleaned text** from local Qwen at your cursor. The default cleanup model is **Qwen 3.5 0.8B** (`qwen3.5:0.8b`).
+A native Apple silicon Mac dictation app. Apple Speech turns your voice into text **on this Mac**. Your existing Qwen models in Ollama tidy up the transcript. No account, API key, subscription, or remote AI service is required.
 
-Speech recognition uses [whisper.cpp](https://github.com/ggml-org/whisper.cpp/tree/v1.8.2) with the multilingual Whisper base model. Text correction uses [Ollama’s local chat API](https://docs.ollama.com/api/chat). There is no paid service, account, API key, or cloud fallback.
+## Start
 
-Settings also offers **Qwen 2.5 0.5B · Smallest** (`qwen2.5:0.5b`) for lower memory use and potentially faster cleanup. Install it with `ollama pull qwen2.5:0.5b`. The smaller model can drop words: in a Thai fixture it omitted “tomorrow” while preserving the items and quantities. Review its output carefully; 0.8B remains recommended. Both 2B choices, `qwen3.5:2b-q4_K_M` and `qwen3.5:2b`, remain available. Existing saved selections are preserved; the default applies when no selection has been saved. Model labels in the app follow your selection.
+Open **Local Wispr.app** in your user Applications folder, or install and launch it with:
 
-Activating Wispr preloads the selected Qwen model locally. The app shows “Warming up local Qwen…” until loading completes, then enables recording. Changing the model while Wispr is active warms the new selection too. Preloading and cleanup keep the model loaded for **30 minutes after use**, reducing loading delays between recordings. After longer inactivity or if Ollama evicts it under memory pressure, another load can still be necessary. There is no periodic request that keeps it loaded forever.
+```sh
+zsh scripts/run.sh
+```
 
-## Use
+1. Keep Ollama running. The app automatically detects `qwen3.5:0.8b` and `qwen2.5:0.5b`.
+2. Click **Enable voice** and allow macOS Microphone and Speech Recognition access.
+3. For Fn in other apps, open Local Wispr Settings → **Enable Fn in other apps**, then enable **Local Wispr** under macOS **Input Monitoring**. Use **Quit & Reopen** if macOS requests it. For automatic paste, use **Open Accessibility Settings** and enable **Local Wispr** there too. Fn works inside Local Wispr without these permissions, and Control + Option + Space remains available globally. The Capture page only prompts for missing microphone and speech permissions.
+4. Put the cursor in another app. Either press **Control + Option + Space** to start, speak, then press it again to finish; or **hold Fn / Globe (🌐)** while speaking and **release it to finish**. Local Wispr cleans up the text and pastes it at your cursor.
 
-1. Open **Local Wispr** from `~/Applications`.
-2. Click **Activate Wispr** and allow microphone access.
-3. Allow **Local Wispr** under **System Settings → Privacy & Security → Input Monitoring** and **Accessibility**. Reopen the app if macOS asks.
-4. Click inside a text box in another app. Hold **Fn** while speaking, then release it.
-5. Keep that field and cursor focused while recognition and cleanup finish. The cleaned text is inserted automatically, replacing any text you selected. There is no manual paste step.
+Fn only ends recordings that it started. Pressing and releasing Fn during a recording started with the toggle shortcut or button will not stop that recording. Releasing Fn while permissions or microphone setup are pending cancels that start. If macOS also opens its emoji picker or its own dictation, set **System Settings → Keyboard → Press 🌐 key to → Do Nothing**.
 
-The microphone button starts and stops a recording for preview inside Local Wispr. **Copy text** and **⌘⇧C** remain available. Closing the window leaves the app available in the menu bar; use **Quit Local Wispr** to exit. Clicking **Wispr is on** pauses the Fn shortcut. Automatic insertion can be turned off in Settings.
+### Accessibility is on but Fn does nothing
 
-The menu bar shows a microphone while listening, a yellow waveform during speech recognition and Qwen cleanup, and a green checkmark after insertion is confirmed in the target text field. The green checkmark returns to the normal grey/white waveform after four seconds. Preview-only results, failed insertions, and unverified typing do not show the green confirmation.
+Global Fn now supports **Input Monitoring** independently of Accessibility. Enable that permission first using **Enable Fn in other apps**. Accessibility remains useful for automatic paste. The app observes only Fn modifier transitions, and never saves other typed keys. Local Wispr Settings reports the two permissions separately.
 
-To check insertion without recording, click **Settings → Test typing…**, then click a text field in another app during the 10-second countdown. It types “Local Wispr typing works.” With experimental formatting enabled it tests a short Markdown list instead. You can cancel the countdown from the menu bar.
+1. Open Local Wispr → Settings → **Open Accessibility Settings**.
+2. Remove the existing Local Wispr entry using **−**. Add **`~/Applications/Local Wispr.app`** using **+**, then switch it on. Use **Show the installed app in Finder** to find the correct copy; avoid adding the development copy in `dist`.
+3. Back in Local Wispr, click **Reconnect Fn listener**. If macOS still has an old permission cached, quit and reopen Local Wispr.
+4. Hold Fn in the Local Wispr window. **Fn press detected** should appear in Settings. Then test from another app.
 
-Choose a spoken language in Settings. English is the default; Thai and automatic language detection are also available. Automatic detection can be less reliable for short phrases. The compact base model has limited accuracy for some languages and accents.
+The Accessibility indicator reports what macOS actually grants to the running app. This app is ad hoc signed; every rebuilt executable has a new identity, so an enabled entry for an older build may need to be removed and added again. No macOS privacy database is edited by the app. See [Apple’s explanation of signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements).
 
-If Fn also opens Apple Dictation or the emoji picker, open **System Settings → Keyboard** and set **Press fn key to → Do Nothing**. The app does not change system keyboard settings itself.
+If removing and adding the entry does not help, macOS’s supported `tccutil reset Accessibility com.geoecho.localwispr` command can clear only this app’s stale Accessibility decision. Quit the app first, then reopen it, request Accessibility from its Settings, and grant access again. This does not reset microphone, speech, or other apps’ permissions.
 
-## Experimental voice formatting
+The small floating recorder does not take focus away from your current app. Click its stop button to finish, or its × button to cancel. Closing the main window leaves Local Wispr running in the menu bar. Quit through the menu bar or with Command + Q.
 
-Enable **Settings → Experimental voice formatting** to try Markdown emphasis and spoken lists. The checkbox is **off by default** and remembers your choice. Turning it off bypasses word timing, acoustic analysis, and formatting commands for subsequent recordings, keeping the ordinary dictation path.
+For a normal app installation in your user Applications folder:
 
-When enabled, a word much louder than the surrounding words can become ALL CAPS, strong emphasis can become `**bold**`, and lighter emphasis with a pitch lift can become `*italic*`. This uses approximate word timing and relative loudness/pitch, not a model that understands vocal intent. It needs at least four usable words in the same recording for comparison. Microphone gain, noise, accents, and recognition errors can affect results; isolated words are left plain.
+```sh
+zsh scripts/install.sh
+```
 
-Explicit commands provide more predictable control:
+## Preferences
 
-- “bold on cucumbers bold off” → `**Cucumbers**`
-- “italic on cucumbers italic off” → `*Cucumbers*`
-- “caps on cucumbers caps off” → `CUCUMBERS`
-- “start list cucumbers next item carrots next item apples end list” → three lines beginning with `- `.
+- **Verbatim:** Apple’s transcript plus your explicit dictionary replacements, with no Qwen request.
+- **Clean:** Remove fillers and false starts; fix punctuation while keeping your wording. This is the default.
+- **Polished:** Improve grammar and wording while retaining your meaning.
+- **Model:** Choose an installed Ollama model. Qwen 3.5 is selected by default. Qwen 2.5 is also supported.
+- **Language:** English, Thai, Mandarin, Japanese, Korean, Spanish, French, German, Italian, Portuguese, Vietnamese, or Hindi. Availability depends on macOS’s installed on-device speech assets. Choose one language per recording.
+- **Dictionary:** Add spelling hints, or exact abbreviation replacements as shown below.
+- **Automatic paste:** Turn off to copy the completed dictation instead.
+- **History:** Off by default. Dictations remain in memory for the current session. When enabled, up to 100 entries are saved locally. Disabling the setting removes saved history from disk. “Clear all” removes both current and saved history.
 
-Commands are recognized in English when the checkbox is on. Qwen cleans the remaining words; Markdown is applied afterwards. Words that Qwen replaces or removes may lose their emphasis rather than transferring it to an unrelated word. Plain text fields show the markers; Markdown viewers render them. This mode adds processing and may take longer, especially for lists.
+### Exact dictionary replacements
 
-List insertion requires a field that accepts direct Accessibility text replacement. Wispr never sends a Return key to create a newline, so it cannot accidentally submit the message that way. If the field rejects multiline replacement, the formatted result remains available in Local Wispr.
+In **Settings → Your Dictionary**, put one rule on each line:
+
+```text
+CAD: coronary artery disease
+HCM: hypertrophic cardiomyopathy
+```
+
+Saying **CAD** outputs exactly **coronary artery disease**. It does not ask Qwen to define CAD. Standalone replacements skip the model entirely, so they also work when Ollama is unavailable. Spoken acronyms recognized as `C A D` or `C.A.D.` are supported.
+
+Rules are case-insensitive, match whole terms, and preserve the replacement text as you entered it. They work in Verbatim, Clean, and Polished modes. In longer dictations, matched terms are protected during AI cleanup and then restored as literal replacements. If the model changes or drops a protected term, the app keeps the original sentence with dictionary replacements instead. Replacements are not recursive.
+
+The separators `:`, `->`, `→`, and `=` are accepted. Names and spelling hints without a separator can still be entered with commas. For example:
+
+```text
+CAD: coronary artery disease
+HCM: hypertrophic cardiomyopathy
+Alex, OpenAI
+```
 
 ## Privacy and behavior
 
-- Whisper runs inside the app. Audio and the raw transcript stay in memory and are discarded after processing; a failed cleanup keeps its raw transcript in memory so you can retry.
-- The app sends text only to `127.0.0.1:11434`. It accepts only the four local Qwen tags listed above and rejects Ollama model entries marked as remote.
-- Only the latest cleaned text is displayed. It stays in memory until cleared or the app quits. There is no transcript history.
-- Copying is manual by default. Automatic copying is optional in Settings. Clipboard contents are managed by macOS and any clipboard utilities you use.
-- Automatic insertion first tries Accessibility replacement of the selection, then verified replacement of the field value for both sentences and lists. The latter preserves all text outside the selection and restores the cursor after the inserted text. If both methods leave the field unchanged, single-line text can use individual Unicode typing events. Insertion does not use the clipboard or a paste shortcut; the separate automatic-copy preference still applies if enabled.
-- “Inserted” appears only after reading back the expected text from the destination field. If the field does not expose its text for verification, the app says “Sent” and asks you to check. Destination text and selection are read only in memory, never logged or saved.
-- If you switch apps, focus another field, or move the cursor before cleanup finishes, the app keeps the cleaned text in its window instead of inserting into the wrong place. Password fields and controls that do not expose an editable text field are excluded. Some custom editors may not support insertion; multiline text requires direct Accessibility replacement of the selection or the field value, with readback verification.
-- Recordings finish automatically at two minutes. Processing begins when recording stops; text is not streamed while speaking.
-- Review names, numbers, and specialized terms. Both speech recognition and a small correction model can make mistakes.
+- Speech requests always set `requiresOnDeviceRecognition = true`; there is no remote speech fallback.
+- Qwen receives only transcript text through the loopback address `http://127.0.0.1:11434`. The app does not expose a web server or accept remote model endpoints.
+- Audio buffers are used in memory and are never written to disk.
+- Dictations retain completed utterances across pauses. Recognition metadata and audio timing distinguish a new sentence from a revision to the current one. Empty final callbacks preserve prior text, and a finalized speech request can be renewed while recording continues.
+- Saved transcripts, if enabled, are unencrypted JSON in `~/Library/Application Support/LocalWispr/history.json`; protect them with your normal Mac account and disk security.
+- Model errors, timeouts, malformed JSON, empty results, severe truncation, and output token limits fall back to the original transcript. Original text remains available beside the edited result.
+- Automatic paste uses Command + V and restores the previous clipboard after a short delay. It does not overwrite the clipboard if another app changes it during that delay. Copy-only mode intentionally leaves your transcript on the clipboard.
+- If you switch to a different app during cleanup, the result is copied instead of pasted into the new app. Starting with the main window’s button copies the result; use the global shortcut from your destination app for automatic paste.
+- Input Monitoring enables a passive global Fn listener; Accessibility can also authorize it and allows sending paste keystrokes. The app handles only Fn modifier changes and never blocks system keyboard events or records typed keys. macOS does not confirm that the destination accepted pasted text. The completed text is always available to copy in Local Wispr.
 
-## Build
+## Current limits
 
-Requires macOS 14+, Apple Command Line Tools, Python 3, and Ollama. This build enables the CPU and Apple Accelerate backends, including on Intel Macs.
+- Recordings finish automatically at **55 seconds**, within the legacy Apple Speech session limit. Start another dictation to continue.
+- One selected speech language per recording; mixed-language accuracy depends on Apple Speech.
+- Small local models can alter meaning. Use Verbatim for exact wording, and review Clean or Polished output where precision matters.
+- Apple may need to download speech assets initially. If a language is unavailable, enable it under **System Settings → Keyboard → Dictation**, allow the download to finish, then reopen Local Wispr.
+- The toggle shortcut is fixed to Control + Option + Space. If another app owns it, free the shortcut and restart Local Wispr. Holding Fn in other apps is a separate shortcut using Input Monitoring or Accessibility. Reconnect the listener or reopen the app after granting permission. The record button remains usable.
+- This build is locally ad hoc signed, for this Mac; it is not a notarized distribution for other users.
 
-```sh
-ollama pull qwen3.5:0.8b
-./scripts/build.sh --install
-open "$HOME/Applications/Local Wispr.app"
-```
+## Build and verify
 
-The build script fetches the pinned whisper.cpp `v1.8.2` source, CMake if necessary, and the multilingual base model. Initial setup requires internet access. Dictation runs locally after setup. It uses an available Apple Development signing identity, with ad hoc signing as a fallback. The stable app identifier is `local.wispr.desktop`.
-
-To validate speech recognition and Qwen together against the upstream public JFK audio sample, including a negative test for silence:
-
-```sh
-python3 Tests/smoke.py
-```
-
-Unicode encoding and insertion verification can also be checked without sending any events:
+Requirements: Apple silicon, macOS 14 or later, Apple Command Line Tools, and Ollama for text cleanup. There are no third-party app dependencies and no package downloads.
 
 ```sh
-xcrun swiftc -swift-version 5 -parse-as-library Sources/TextInsertion.swift Tests/InsertionTests.swift -framework AppKit -framework ApplicationServices -o .build/insertion-tests
-.build/insertion-tests
-xcrun swiftc -swift-version 5 -parse-as-library Sources/DictationFormatting.swift Tests/FormattingTests.swift -o .build/formatting-tests
-.build/formatting-tests
+zsh scripts/build.sh
+zsh scripts/test.sh
+zsh scripts/test.sh --integration
 ```
 
-The app executable also accepts `--self-test /absolute/path/to/audio.wav` for diagnostics. Add `--experimental-formatting` to exercise word timing and acoustic formatting. `--format-text 'start list cucumbers next item carrots end list'` checks spoken commands and local Qwen without recording. These diagnostic commands print fixture transcripts to standard output; the graphical app shows only cleaned text.
+The integration test sends a sample dictation to both installed Qwen models. Microphone capture and automatic insertion require the macOS permissions above and a manual recording test.
 
-Use `--preload-qwen` to check model warming without recording. Diagnostics default to Qwen 3.5 0.8B; add `--qwen-model qwen2.5:0.5b` to test the smallest option or specify either supported 2B tag. `python3 Tests/cleanup.py` checks the default, compares the 0.5B, 0.8B, and 2B Q4 models on English, Thai, and a Markdown list, and verifies the 30-minute loaded state. It reports the known 0.5B Thai omission as a warning. It requires these three models installed and a built app.
+For permission troubleshooting, launch the installed app with `--shortcut-status-file /absolute/path/status.json` and `--show-settings` using `open ... --args`. This optional diagnostic contains only permission booleans, the app path and version, shortcut registration, capture phase, and local/global Fn press counts. No transcripts or typed keys are included. A registered monitor alone does not prove that real Fn events are being received; the global count must increase during a test from another app.
 
-## Implementation
+Sources use Swift, SwiftUI, AppKit, AVFoundation, Speech, and Carbon. `scripts/build.sh` creates the app bundle, generates its native vector-derived icon, and signs and verifies the bundle. All build files stay in `.build` and `dist`.
 
-`AudioRecorder` converts microphone input to 16 kHz mono samples. `SpeechEngine` owns one Whisper context behind a Swift actor, and runs optional acoustic analysis off the main actor. `DictationFormatting` interprets explicit commands and projects emphasis onto matching words after cleanup. List lines are cleaned in one schema-constrained Ollama request, with their number and order validated. `AppModel` handles recording, recognition, correction, and retry states. `FnKeyMonitor` uses a listen-only Core Graphics event tap with a missed-release watchdog. `TextInsertion` captures the destination and selection before recording, validates focus after cleanup, and inserts without activating another app or sending a Return key. `OllamaClient` makes local requests with thinking disabled and a prompt that preserves the speaker’s language and meaning.
+The signing stage uses a temporary folder to avoid file-provider metadata in iCloud-backed Documents folders. The verified bundle is also packaged as `dist/Local Wispr.zip`. If macOS reports a signing error when opening the copy in Documents, use `scripts/install.sh` to copy it without that metadata to your user Applications folder.
 
-The UI uses a warm paper surface, dark ink, and a single rust accent. One recording control and one text workspace keep the main action clear. Motion is limited to the audio meter, recording ring, and processing-state transitions.
-
-This is an independent personal project, not affiliated with Wispr Flow. whisper.cpp and the Whisper model are MIT-licensed; their license is included in the app. The Qwen model is separately distributed through Ollama.
+References: [Apple on-device speech recognition](https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/requiresondevicerecognition), [Ollama local chat API](https://docs.ollama.com/api/chat).

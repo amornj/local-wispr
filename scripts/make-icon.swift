@@ -1,25 +1,23 @@
 import AppKit
-
 let output = CommandLine.arguments[1]
 try FileManager.default.createDirectory(atPath: output, withIntermediateDirectories: true)
 for size in [16, 32, 128, 256, 512] {
     for scale in [1, 2] {
         let pixels = size * scale
-        let image = NSImage(size: NSSize(width: pixels, height: pixels))
-        image.lockFocus()
-        let n = CGFloat(pixels)
-        let background = NSBezierPath(roundedRect: NSRect(x: n * 0.07, y: n * 0.07, width: n * 0.86, height: n * 0.86), xRadius: n * 0.2, yRadius: n * 0.2)
-        NSColor(calibratedRed: 0.17, green: 0.19, blue: 0.18, alpha: 1).setFill()
-        background.fill()
-        for (index, height) in [0.19, 0.37, 0.53, 0.31, 0.43].enumerated() {
-            let h = n * height
-            let bar = NSBezierPath(roundedRect: NSRect(x: n * (0.26 + CGFloat(index) * 0.102), y: (n - h) / 2, width: n * 0.056, height: h), xRadius: n * 0.028, yRadius: n * 0.028)
-            if index == 2 { NSColor(calibratedRed: 0.9, green: 0.48, blue: 0.28, alpha: 1).setFill() }
-            else { NSColor(calibratedRed: 0.965, green: 0.961, blue: 0.946, alpha: 1).setFill() }
-            bar.fill()
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: pixels, pixelsHigh: pixels, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)
+        let transform = NSAffineTransform(); transform.scale(by: CGFloat(pixels) / 1024); transform.concat()
+        NSColor(red: 0.065, green: 0.105, blue: 0.083, alpha: 1).setFill()
+        NSBezierPath(roundedRect: NSRect(x: 40, y: 40, width: 944, height: 944), xRadius: 216, yRadius: 216).fill()
+        NSColor(red: 0.65, green: 0.92, blue: 0.74, alpha: 0.09).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 178, y: 178, width: 668, height: 668)).fill()
+        let heights: [CGFloat] = [130, 270, 400, 230, 480, 320, 170]
+        NSColor(red: 0.64, green: 0.91, blue: 0.73, alpha: 1).setFill()
+        for (index, height) in heights.enumerated() {
+            NSBezierPath(roundedRect: NSRect(x: 249 + CGFloat(index) * 79, y: 512 - height / 2, width: 52, height: height), xRadius: 26, yRadius: 26).fill()
         }
-        image.unlockFocus()
-        let bitmap = NSBitmapImageRep(data: image.tiffRepresentation!)!
+        NSGraphicsContext.restoreGraphicsState()
         let name = "icon_\(size)x\(size)\(scale == 2 ? "@2x" : "").png"
         try bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: output).appendingPathComponent(name))
     }

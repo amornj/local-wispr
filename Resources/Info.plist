@@ -1,18 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-    <key>CFBundleName</key><string>Local Wispr</string>
-    <key>CFBundleDisplayName</key><string>Local Wispr</string>
-    <key>CFBundleIdentifier</key><string>local.wispr.desktop</string>
-    <key>CFBundleExecutable</key><string>LocalWispr</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.4.0</string>
-    <key>CFBundleVersion</key><string>8</string>
-    <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>LSMinimumSystemVersion</key><string>14.0</string>
-    <key>NSHighResolutionCapable</key><true/>
-    <key>NSMicrophoneUsageDescription</key><string>Local Wispr records your voice while you hold Fn or click the microphone. Audio is processed on this Mac.</string>
-    <key>NSInputMonitoringUsageDescription</key><string>Local Wispr listens for the Fn key so you can dictate while using other apps.</string>
-    <key>NSHumanReadableCopyright</key><string>Local Wispr. Speech recognition powered by whisper.cpp and OpenAI Whisper. Independent project, not affiliated with Wispr Flow.</string>
-    <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>CFBundleExecutable</key><string>LocalWispr</string>
+<key>CFBundleIdentifier</key><string>com.geoecho.localwispr</string>
+<key>CFBundleName</key><string>Local Wispr</string>
+<key>CFBundleDisplayName</key><string>Local Wispr</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleVersion</key><string>5</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>LSMinimumSystemVersion</key><string>14.0</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSSupportsAutomaticTermination</key><false/>
+<key>NSMicrophoneUsageDescription</key><string>Local Wispr uses your microphone while you record a dictation. Audio is processed on this Mac and is never saved.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Local Wispr converts your voice to text using on-device speech recognition. Audio is never sent to a remote transcription service.</string>
+<key>NSAppTransportSecurity</key><dict>
+    <key>NSAllowsLocalNetworking</key><true/>
+    <key>NSExceptionDomains</key><dict>
+        <key>localhost</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+        <key>127.0.0.1</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+    </dict>
+</dict>
 </dict></plist>
